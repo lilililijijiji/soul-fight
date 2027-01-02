@@ -8833,10 +8833,10 @@ function drawFXItem(o) {
         ctx.closePath(); ctx.fill();
         /* 内芯：细亮线，宽度只有 w，拉出“柱”的感觉 */
         const g1 = ctx.createLinearGradient(x, -30, x, Math.max(headY, -29));
-        g1.addColorStop(0, 'rgba(255,246,208,0)');
-        g1.addColorStop(0.35, 'rgba(255,246,208,' + (0.22 * fade) + ')');
-        g1.addColorStop(0.9, 'rgba(255,252,232,' + (0.62 * fade) + ')');
-        g1.addColorStop(1, 'rgba(255,255,244,' + (0.8 * fade) + ')');
+        g1.addColorStop(0, 'rgba(255,236,168,0)');
+        g1.addColorStop(0.35, 'rgba(255,232,152,' + (0.20 * fade) + ')');
+        g1.addColorStop(0.9, 'rgba(255,246,198,' + (0.46 * fade) + ')');
+        g1.addColorStop(1, 'rgba(255,250,214,' + (0.56 * fade) + ')');
         ctx.fillStyle = g1;
         ctx.beginPath();
         ctx.moveTo(x - w * 0.5 + wob, -30);
@@ -8846,8 +8846,8 @@ function drawFXItem(o) {
         ctx.closePath(); ctx.fill();
         /* 落点头部的小亮核 */
         const rg = ctx.createRadialGradient(x, headY, 0, x, headY, w * 1.7);
-        rg.addColorStop(0, 'rgba(255,255,255,' + (0.55 * fade) + ')');
-        rg.addColorStop(0.4, withAlpha(col, 0.26 * fade));
+        rg.addColorStop(0, 'rgba(255,248,214,' + (0.42 * fade) + ')');
+        rg.addColorStop(0.45, withAlpha(col, 0.30 * fade));
         rg.addColorStop(1, withAlpha(col, 0));
         ctx.fillStyle = rg;
         ctx.beginPath(); ctx.arc(x, headY, w * 1.7, 0, TAU); ctx.fill();
@@ -10135,7 +10135,7 @@ function sGoldenSaint(c, e, s) {
         for (let k = 0; k < 10; k++) part(sx + rnd(-40, 40), V.g - rnd(0, 10), rnd(-150, 150), -rnd(60, 190), 0.5, k % 2 ? '#ffd75a' : '#fff8d0', rnd(2, 3.6), 'spark', { grav: 420 });
       });
     });
-    fxAdd({ type: 'flash', col: 'rgba(255,220,110,.22)', life: 0.26, a: 0.2 });
+    fxAdd({ type: 'flash', col: 'rgba(255,214,96,.14)', life: 0.20, a: 0.12 });
     G.shake = Math.max(G.shake || 0, 9);
   });
   later(0.95, () => {
