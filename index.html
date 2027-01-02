@@ -5538,7 +5538,8 @@ Object.assign(ART,{"n_goldensaint":{"w":400,"h":400,"frames":{"idle1":"https://m
   a.atkN = W.length;
   a.atkDurMul = 2.6;
   a.atkRange = 460;     /* 远程普攻：460px 内即可召剑开火，不必贴身 */
-  a.atkScale = 1.191;   /* 画布高限导致内容宽只有 492px，补到 586px 与 walk 完全同宽 */
+  a.atkScale = 1.25;    /* 内容宽 469px，是走动序列（586px）的 0.80 倍，补到同宽 */
+  a.atkCapMul = 1.25;   /* 放宽引擎按屏宽给的宽度上限，否则玩家侧被 0.34 屏宽卡住、等于没放大 */
   a.atkHitAt = 0.9;
   a.noSwingFx = true;
   a.atkSwords = true;
@@ -5583,6 +5584,10 @@ Object.assign(ART,{"n_goldensaint":{"w":400,"h":400,"frames":{"idle1":"https://m
   a.castN = W.length;
   a.castFast = 1;
   a.castDur = 1.5;
+  /* 内容宽 469px，只有走动序列（586px）的 0.80 倍：不放大就会“放技能时整只缩一圈”，
+     放大到 586px 与 walk / atk 同宽；castCapMul 用来放宽引擎按屏宽给的宽度上限 */
+  a.castScale = 1.25;
+  a.castCapMul = 1.25;
 })();
 Object.assign(ART,{"n_tongbi":{"w":400,"h":400,"frames":{"idle1":"https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/SDT2ba1KAoshmmxygFQc8YHVnob"}}});
 Object.assign(ART, {
@@ -6434,7 +6439,11 @@ function drawSprite(f) {
     if (meta.castCapMul && /^cast\d+$/.test(name)) cap *= meta.castCapMul;
     if (w > cap) w = cap;
   } else {
-    const cap = V.w * 0.34;
+    /* 玩家侧同样允许施法帧放宽宽度上限：cast 画布里本体只占约 73%，
+       不放宽就会被 0.34 屏宽的硬上限卡住，放技能时整只比走动时小一圈 */
+    let cap = V.w * 0.34;
+    if (meta.castCapMul && /^cast\d+$/.test(name)) cap *= meta.castCapMul;
+    if (meta.atkCapMul && /^atk\d+$/.test(name)) cap *= meta.atkCapMul;
     if (w > cap) w = cap;
   }
   let h = w * img.naturalHeight / img.naturalWidth;
@@ -10115,18 +10124,27 @@ function sPinkQueen(c, e, s) {
   });
 }
 
-function sGoldenSaint(c, e, s) {
-  const units = casterSideUnits(c);
-  const foes = (G.enemies && G.enemies.length) ? G.enemies.filter((f) => f && !f.dead) : (e ? [e] : []);
-  /* 魂技「龙吟·天罚」：身体动作由 cast 序列帧负责（抬头长吟），这里只做天罚光柱与结算。
-     剑阵已从魂技里撤掉：普攻才是环身剑阵，魂技换成“从上方落下的光柱”，一动一静、一横一竖，不会看混。 */
+/* 黄金圣龙统一施法表现：仰头龙吟 → 天罚光柱自上方垂落（只做表现，不额外加伤害）
+   黄金圣耀 与 圣龙其余魂技（净光护佑 / 琉璃结界 / 万灵庇护 / 月华沐身）共用这一套，
+   所以不管它放哪个技能，看到的都是「龙吟 + 光柱」，不会有的技能有、有的没有 */
+function gsHolySky(c, opt) {
+  opt = opt || {};
+  if (!c) return;
+  /* 同一只圣龙 0.08s 内只挂一次：施法入口的钩子与技能函数本身都会调用，避免双份光柱 */
+  const _t = (typeof G !== 'undefined' && G.tt) ? G.tt : 0;
+  if (c._gsSkyAt != null && Math.abs(_t - c._gsSkyAt) < 0.08) return;
+  c._gsSkyAt = _t;
+  const foes = (G.enemies && G.enemies.length) ? G.enemies.filter((f) => f && !f.dead)
+             : ((G.enemy && !G.enemy.dead) ? [G.enemy] : []);
   fxAdd({ type: 'rings', x: c.x, y: c.y - 100 * V.u, r: 120, n: 1, life: 0.6, col: '#ffd75a', w: 3 });
   for (let i = 0; i < 18; i++) part(c.x + rnd(-100, 100), c.y - rnd(20, 190), rnd(-24, 24), -rnd(20, 80), 0.9, i % 2 ? '#ffd75a' : '#fff3c0', rnd(1.6, 2.8), 'spark', { grav: -40 });
   later(0.22, () => { SFX._n(0.62, 0.26, 220, 1.4, 0.9); SFX._n(0.4, 0.2, 620, 0.8, 1.4); });
-  /* 光柱落点：优先砸敌人（敌人多就一人一根），没有敌人就砸身前 */
-  const spots = foes.length ? foes.map((f) => f.x) : [c.x + c.face * 180 * V.u];
-  later(0.55, () => {
+  later((opt.beamAt == null) ? 0.55 : opt.beamAt, () => {
+    const spots = foes.length ? foes.map((f) => f.x) : [c.x + (c.face || 1) * 180 * V.u];
     spots.slice(0, 4).forEach((sx, i) => {
+      /* 同一落点已有刚起的光柱就不再叠一层（重复触发会把亮度翻倍、看着像两根重叠的柱子） */
+      const dup = FXS.some((f) => f && f.type === 'skybeams' && Math.abs((f.x || 0) - sx) < 40 && (f.t || 0) < 0.2);
+      if (dup) return;
       fxAdd({ type: 'skybeams', x: sx, y: V.g, gy: V.g, n: 2, spread: 40, w: 11, life: 0.5,
               fall: 0.34, stagger: 0.11, col: '#ffd75a' });
       later(0.30 + i * 0.11, () => {
@@ -10136,8 +10154,26 @@ function sGoldenSaint(c, e, s) {
       });
     });
     fxAdd({ type: 'flash', col: 'rgba(255,214,96,.14)', life: 0.20, a: 0.12 });
-    G.shake = Math.max(G.shake || 0, 9);
+    G.shake = Math.max(G.shake || 0, opt.shake || 7);
   });
+}
+/* 施法入口统一钩子：是黄金圣龙就挂「龙吟·天罚」，并返回它该占用的施法时长。
+   其它魂技原本按 0.5/0.62 秒算，24 帧长吟播不完，这里把它拉到素材 castDur 的 0.8 倍 */
+function gsSaintCast(f, opt) {
+  if (!f || f.art !== 'n_goldensaint') return 0;
+  gsHolySky(f, opt);
+  const m = (typeof ART !== 'undefined' && ART[f.art]) || null;
+  return (m && m.castDur) ? m.castDur * 0.8 : 0;
+}
+
+function sGoldenSaint(c, e, s) {
+  const units = casterSideUnits(c);
+  const foes = (G.enemies && G.enemies.length) ? G.enemies.filter((f) => f && !f.dead) : (e ? [e] : []);
+  /* 魂技「龙吟·天罚」：身体动作由 cast 序列帧负责（抬头长吟），这里只做天罚光柱与结算。
+     剑阵已从魂技里撤掉：普攻才是环身剑阵，魂技换成“从上方落下的光柱”，一动一静、一横一竖，不会看混。
+     光柱表现本身收在 gsHolySky 里，与圣龙其它魂技共用同一套；
+     由施法入口的 gsSaintCast 钩子统一挂一次，这里不再重复调用，避免双份光柱。 */
+
   later(0.95, () => {
     for (const a of units) {
       if (!a || a.dead) continue;
@@ -15014,6 +15050,7 @@ function allyCastSkill(a, e, s) {
   const sk = SKILLS[s.sid]; if (!sk) return;
   s.cd = s.cdMax;
   a.state = 'cast'; a.st = 0; a.dur = a.isClone ? 0.42 : 0.5;
+  if (typeof gsSaintCast === 'function' && !a.isClone) { const _hd = gsSaintCast(a, { shake: 6 }); if (_hd) a.dur = Math.max(a.dur, _hd); }
   if (a.isClone) {
     const _tier = s.auspice ? ((typeof auspiceEffTier === 'function') ? auspiceEffTier(PROG.level) : 5) : (s.isGod ? 5 : s.tier);
     /* 复制体与本体同口径：魂技伤害与治疗都不再吃环龄乘区 */
@@ -17197,6 +17234,8 @@ function pSkill(i) {
   const pCastMeta = (typeof ART !== 'undefined' && ART[p.art]) || null;
   p.state = 'cast'; p.st = 0;
   p.dur = (pCastMeta && pCastMeta.castDur) ? pCastMeta.castDur : 0.62; p.blocking = false;
+  /* 黄金圣龙：任何魂技都挂同一套「龙吟·天罚」表现，并把施法时长拉到能播完长吟 */
+  if (typeof gsSaintCast === 'function') { const _hd = gsSaintCast(p, { shake: 7 }); if (_hd) p.dur = Math.max(p.dur, _hd); }
   banner(s.isGod ? '神位神技' : ('第 ' + cnNum(i + 1) + ' 魂技'), sk.name, sk.color);
   addSkillArtFx(sk, p, e);
   SFX.cast(sk.el);
@@ -17527,6 +17566,7 @@ function enemyCast(e, p, s) {
   e.state = 'cast'; e.st = 0;
   e._castSkId = sk.id || sk.name || '';
   e.dur = (castMeta && castMeta.castDur) ? castMeta.castDur : (e.art === 'u_jinshi' ? 0.9 : 0.5);
+  if (typeof gsSaintCast === 'function') { const _hd = gsSaintCast(e, { shake: 8 }); if (_hd) e.dur = Math.max(e.dur, _hd); }
   /* 试技场：魂技伤害同样不再按傀儡九环的年限加成 */
   if (e.isTrain) e.tierMul = 1;
   /* 环档低于你的魂师，出手也该更慢：三环的别跟百万年一样密集 */
